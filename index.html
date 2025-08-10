@@ -1,0 +1,225 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Tic Tac Toe — Multiple AI Levels</title>
+<style>
+  :root{
+    --bg:#0f1724;--panel:#0b1220;--accent:#06b6d4;--muted:#94a3b8;--cell:#0b1228;--win:#10b981;color-scheme:dark;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%;margin:0;font-family:Inter,ui-sans-serif,system-ui,Segoe UI,Roboto,"Helvetica Neue",Arial;}
+  body{
+    background:linear-gradient(180deg,#071021 0%, #081827 60%);
+    display:flex;align-items:center;justify-content:center;padding:24px;color:#e6eef6;
+  }
+  .container{max-width:760px;width:100%;padding:20px;border-radius:12px;border:1px solid rgba(255,255,255,0.03);}
+  header{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;margin-bottom:16px}
+  h1{margin:0;font-size:20px}
+  .controls{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  select,button{background:transparent;border:1px solid rgba(255,255,255,0.06);color:var(--muted);padding:6px 10px;border-radius:8px}
+  button.primary{border-color:var(--accent);color:var(--accent)}
+  .board{display:grid;grid-template-columns:repeat(3,110px);grid-template-rows:repeat(3,110px);gap:8px;}
+  @media(max-width:520px){.board{grid-template-columns:repeat(3,30vw);grid-template-rows:repeat(3,30vw)}}
+  .cell{background:var(--cell);display:flex;align-items:center;justify-content:center;font-size:48px;cursor:pointer;border-radius:8px;border:1px solid rgba(255,255,255,0.02);}
+  .cell.x{color:#f97316}.cell.o{color:#60a5fa}.cell.win{background:rgba(16,185,129,0.12);}
+  .score{margin-top:12px}
+</style>
+</head>
+<body>
+<div class="container">
+  <header>
+    <h1>Tic Tac Toe</h1>
+    <div class="controls">
+      <label><input type="radio" name="mode" id="two" checked> 2-Player</label>
+      <label><input type="radio" name="mode" id="cpu"> vs CPU</label>
+      <select id="difficulty">
+        <option value="easy">Easy</option>
+        <option value="medium">Medium</option>
+        <option value="unbeatable">Unbeatable</option>
+      </select>
+      <button id="newGame" class="primary">New Game</button>
+      <button id="resetScores">Reset Scores</button>
+    </div>
+  </header>
+  <div id="board" class="board"></div>
+  <div class="score">X: <span id="scoreX">0</span> | O: <span id="scoreO">0</span></div>
+  <div id="message"></div>
+</div>
+
+<script>
+(() => {
+  const boardEl = document.getElementById('board');
+  const turnEl = document.getElementById('message');
+  const scoreXEl = document.getElementById('scoreX');
+  const scoreOEl = document.getElementById('scoreO');
+  const newGameBtn = document.getElementById('newGame');
+  const resetScoresBtn = document.getElementById('resetScores');
+  const modeTwo = document.getElementById('two');
+  const modeCpu = document.getElementById('cpu');
+  const difficultySelect = document.getElementById('difficulty');
+
+  let cells = [];
+  let state = Array(9).fill(null);
+  let current = 'X';
+  let running = true;
+  let scores = {X:0,O:0};
+  const wins = [[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]];
+
+  function createBoard(){
+    boardEl.innerHTML='';
+    cells=[];
+    for(let i=0;i<9;i++){
+      const btn=document.createElement('button');
+      btn.className='cell';
+      btn.dataset.index=i;
+      btn.onclick=()=>handleMove(i);
+      boardEl.appendChild(btn);
+      cells.push(btn);
+    }
+  }
+
+  function handleMove(i){
+    if(!running || state[i]) return;
+    move(i,current);
+    if(running && modeCpu.checked && current==='O') setTimeout(cpuMove,200);
+  }
+
+  function move(i,player){
+    state[i]=player;
+    cells[i].textContent=player;
+    cells[i].classList.add(player.toLowerCase());
+    let result=checkWin();
+    if(result) endGame(result);
+    else {current=(player==='X')?'O':'X'; turnEl.textContent=`${current}'s turn`;}
+  }
+
+  function checkWin(){
+    for(let combo of wins){
+      let [a,b,c]=combo;
+      if(state[a] && state[a]===state[b] && state[a]===state[c]){
+        combo.forEach(idx=>cells[idx].classList.add('win'));
+        return state[a];
+      }
+    }
+    if(state.every(v=>v)) return 'draw';
+    return null;
+  }
+
+  function endGame(res){
+    running=false;
+    if(res==='draw') turnEl.textContent="It's a draw!";
+    else{
+      turnEl.textContent=`${res} wins!`;
+      scores[res]++; updateScores();
+    }
+  }
+
+  function updateScores(){
+    scoreXEl.textContent=scores.X;
+    scoreOEl.textContent=scores.O;
+  }
+
+  function resetBoard(){
+    state.fill(null);
+    cells.forEach(c=>{c.textContent='';c.className='cell';});
+    current='X'; running=true;
+    turnEl.textContent="X's turn";
+  }
+
+  // AI logic
+  function cpuMove(){
+    if(!running) return;
+    let moveIndex;
+    const diff = difficultySelect.value;
+
+    if(diff==='easy'){
+      moveIndex=randomMove();
+    } else if(diff==='medium'){
+      moveIndex=mediumMove();
+    } else {
+      moveIndex=unbeatableMove();
+    }
+    if(moveIndex!==undefined) move(moveIndex,'O');
+  }
+
+  function randomMove(){
+    const empty=state.map((v,i)=>v?null:i).filter(v=>v!==null);
+    return empty[Math.floor(Math.random()*empty.length)];
+  }
+
+  function mediumMove(){
+    // Try winning
+    let winIdx=findBest('O');
+    if(winIdx!==null) return winIdx;
+    // Block opponent
+    let blockIdx=findBest('X');
+    if(blockIdx!==null) return blockIdx;
+    return randomMove();
+  }
+
+  function findBest(player){
+    for(let [a,b,c] of wins){
+      let line=[state[a],state[b],state[c]];
+      if(line.filter(v=>v===player).length===2 && line.includes(null)){
+        return [a,b,c][line.indexOf(null)];
+      }
+    }
+    return null;
+  }
+
+  function unbeatableMove(){
+    return minimax(state,'O').index;
+  }
+
+  function minimax(newState,player){
+    let avail = newState.map((v,i)=>v?null:i).filter(v=>v!==null);
+    let winCheck = checkWinnerForMinimax(newState);
+    if(winCheck==='X') return {score:-10};
+    if(winCheck==='O') return {score:10};
+    if(avail.length===0) return {score:0};
+
+    let moves=[];
+    for(let i of avail){
+      let moveObj={index:i};
+      newState[i]=player;
+      if(player==='O'){
+        moveObj.score=minimax(newState,'X').score;
+      } else {
+        moveObj.score=minimax(newState,'O').score;
+      }
+      newState[i]=null;
+      moves.push(moveObj);
+    }
+
+    if(player==='O'){
+      let bestScore=-Infinity,bestMove;
+      moves.forEach((m,idx)=>{if(m.score>bestScore){bestScore=m.score;bestMove=idx;}});
+      return moves[bestMove];
+    } else {
+      let bestScore=Infinity,bestMove;
+      moves.forEach((m,idx)=>{if(m.score<bestScore){bestScore=m.score;bestMove=idx;}});
+      return moves[bestMove];
+    }
+  }
+
+  function checkWinnerForMinimax(board){
+    for(let [a,b,c] of wins){
+      if(board[a] && board[a]===board[b] && board[a]===board[c]) return board[a];
+    }
+    if(board.every(v=>v)) return 'draw';
+    return null;
+  }
+
+  // Events
+  newGameBtn.onclick=()=>resetBoard();
+  resetScoresBtn.onclick=()=>{scores={X:0,O:0};updateScores();resetBoard();};
+
+  // Init
+  createBoard();
+  turnEl.textContent="X's turn";
+})();
+</script>
+</body>
+</html>
